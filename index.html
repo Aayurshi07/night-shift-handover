@@ -14,7 +14,7 @@ const table = (rows) => !rows.length ? "None" : "<table><tr>" +
   Object.keys(rows[0]).map(k => `<th>${k}</th>`).join("") + "</tr>" +
   rows.map(r => "<tr>" + Object.values(r).map(v => `<td>${v ?? ""}</td>`).join("") + "</tr>").join("") + "</table>";
 fetch("report.json", {cache: "no-store"}).then(r => r.json()).then(d => {
-  sum.textContent = JSON.stringify(d.summary, null, 2);
+  sum.style.whiteSpace = "normal"; sum.innerHTML = Object.entries(d.summary).filter(([k, v]) => v !== null).map(([k, v]) => `<span style="display:inline-block;border:1px solid #345;border-radius:8px;padding:8px 14px;margin:4px"><b style="font-size:22px">${v}</b><br>${k.replaceAll("_", " ")}</span>`).join("");
   sleep.innerHTML = table(d.sleeping);
   graphs.innerHTML = Object.entries(d.evidence).map(([id, days]) => {
     const top = Math.max(...days.flat()) || 1;
@@ -39,3 +39,4 @@ fetch("report.json", {cache: "no-store"}).then(r => r.json()).then(d => {
   };
 });
 </script>
+
