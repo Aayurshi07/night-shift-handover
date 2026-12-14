@@ -1,3 +1,4 @@
 *.csv
 report.json
 __pycache__/
+state.pkl

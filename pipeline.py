@@ -1,6 +1,6 @@
 """Stream kpi_5min.csv, clean it with several workers, write report.json.
 Usage: python pipeline.py --workers 4"""
-import argparse, csv, json, time, zlib
+import argparse, csv, json, pickle, time, zlib
 from datetime import datetime, timedelta
 from multiprocessing import Process, Queue
 
@@ -8,6 +8,7 @@ SLOTS = 576          # 48 h of 5-minute intervals
 DAY = 288
 HOLD = 25            # rows arrive at most 2 h late (R2), so older slots are final
 MIN_SLEEP = 12       # sleeping = at least 1 h of silence
+MIN_DOWN = 3         # down intervals in a row that make an incident
 MIN_USERS = 2        # ...at a time when day 1 averaged this many users
 START = datetime(2026, 12, 7)
 REF = ""             # handover_ref value, added to the JSON only if set
@@ -35,13 +36,14 @@ def runs(flags):
 
 def new_cell():
     return {"pending": {}, "prev": None, "vol": [None] * SLOTS, "avail": [None] * SLOTS,
-            "rrc": [None] * SLOTS, "prb": [None] * SLOTS}
+            "rrc": [None] * SLOTS, "seq": [None] * SLOTS, "dl": [None] * SLOTS, "prb": [None] * SLOTS}
 
 
 def finalise(c, upto):
     """Process buffered slots <= upto in time order (R3)."""
     for i in sorted(k for k in c["pending"] if k <= upto):
-        _, dl, prb, rrc, avail = c["pending"].pop(i)
+        seq, dl, prb, rrc, avail = c["pending"].pop(i)
+        c["seq"][i], c["dl"][i] = seq, dl
         prev = c["prev"]
         c["vol"][i] = 0 if prev is None else dl - prev if dl >= prev else dl
         c["prev"] = dl
@@ -97,6 +99,31 @@ def stream(path, meta, n):
     return cells, rows
 
 
+def apply_late(path, cells, meta):
+    """Patch saved state with late rows; recompute traffic only for touched cells."""
+    touched, rows = set(), 0
+    with open(path, newline="") as f:
+        for r in csv.DictReader(f):
+            cid, i, seq = r["cell_id"], slot(r["ts"]), int(r["ingest_seq"])
+            c = cells.setdefault(cid, new_cell())
+            rows += 1
+            if c["seq"][i] is not None and c["seq"][i] > seq:    # R1
+                continue
+            prb = float(r["prb_util"]) if r["prb_util"] else None
+            if prb is not None and meta[cid]["vendor"] == "CHARLIE":
+                prb *= 100
+            c["seq"][i], c["dl"][i], c["prb"][i] = seq, int(r["dl_bytes_total"]), prb
+            c["rrc"][i], c["avail"][i] = int(r["rrc_conn"]), int(r["avail_sec"])
+            touched.add(cid)
+    for cid in touched:
+        c, prev = cells[cid], None
+        for i, dl in enumerate(c["dl"]):                         # R3, in time order
+            if dl is not None:
+                c["vol"][i] = 0 if prev is None else dl - prev if dl >= prev else dl
+                prev = dl
+    return rows
+
+
 def incidents(cells, meta):
     windows = {}
     with open("maintenance.csv", newline="") as f:
@@ -107,7 +134,7 @@ def incidents(cells, meta):
     by_site = {}
     for cid, c in cells.items():
         for s, e in runs(a == 0 for a in c["avail"]):   # R4: missing row is not down
-            if e - s >= 2:                               # R5
+            if e - s >= MIN_DOWN:                               # R5
                 by_site.setdefault(meta[cid]["site_id"], []).append((s, e, cid))
     out = []
     for site, found in by_site.items():
@@ -148,13 +175,22 @@ def sleeping(cells):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=4)
-    n = ap.parse_args().workers
+    ap.add_argument("--late", help="late rows to apply to the saved state")
+    args = ap.parse_args()
+    n = args.workers
     t0 = time.time()
     with open("cells.csv", newline="") as f:
         meta = {r["cell_id"]: r for r in csv.DictReader(f)}
-    cells, rows = stream("kpi_5min.csv", meta, n)
+    if args.late:
+        with open("state.pkl", "rb") as f:
+            cells, rows = pickle.load(f)
+        rows += apply_late(args.late, cells, meta)
+    else:
+        cells, rows = stream("kpi_5min.csv", meta, n)
+        with open("state.pkl", "wb") as f:
+            pickle.dump((cells, rows), f)
     inc, sus = incidents(cells, meta), sleeping(cells)
-    rate = round(rows / (time.time() - t0))
+    rate = None if args.late else round(rows / (time.time() - t0))
     prbs = [p for c in cells.values() for p in c["prb"] if p is not None]
     summary = {
         "rows_read": rows,

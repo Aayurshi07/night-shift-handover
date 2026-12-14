@@ -35,3 +35,9 @@ If 1 and 4 workers are similar, the single CSV reader and parser is the bottlene
 - 23 unplanned and 6 planned incidents over the 48 hours.
 - Sleeping-cell suspects on day 2: MH8043-1, MH7034-1, MH6334-2, MH9887-2, MH4948-1.
 - Check MH8043-1 first: it was the busiest of the five on day 1.
+
+## Change request
+    python pipeline.py                        # saves state.pkl
+    python pipeline.py --late kpi_late.csv    # applies late rows without re-reading the feed
+- Incidents now need 3 down intervals in a row (MIN_DOWN). Unplanned went from 23 to 21 after both changes.
+- The first version did not save state, so the full feed was read once more to create it.
