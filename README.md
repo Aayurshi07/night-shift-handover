@@ -30,3 +30,8 @@ It says BRAVO sends PRB as a 0-1 ratio. In the data BRAVO sends a percentage (ma
 | 4 | 132878 |
 
 If 1 and 4 workers are similar, the single CSV reader and parser is the bottleneck, not the workers.
+
+## What happened last night
+- 23 unplanned and 6 planned incidents over the 48 hours.
+- Sleeping-cell suspects on day 2: MH8043-1, MH7034-1, MH6334-2, MH9887-2, MH4948-1.
+- Check MH8043-1 first: it was the busiest of the five on day 1.
