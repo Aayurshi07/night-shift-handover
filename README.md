@@ -1,4 +1,4 @@
-RECEIPT: paste-your-receipt-here
+DGP1.eyJ2IjoxLCJyIjoiMjIzMDI2IiwibiI6IkFheXVyc2hpIEFydmluZCBHYXdhbmRlIiwicyI6MTc5NzIyNzU5NzQ0MCwiYSI6eyJhMSI6IjI3MzI3MCIsImEyIjoiNzAwMTUuNTciLCJhMyI6IjIzIiwiYTQiOiI0Mi4xMyIsImE1IjoiTUg4MDQzLTEsTUg3MDM0LTEsTUg2MzM0LTIsTUg5ODg3LTIsTUg0OTQ4LTEiLCJhNiI6IjcwMDE3Ljc4IiwiYTciOiIyMSJ9LCJ0Ijp7ImExIjpbMTIzMDU1NSwxMjMzNzM3XSwiYTIiOlsxMjM4MjYyLDEyNDI4MjFdLCJhMyI6WzEyNDc5OTUsMTI0ODIzNV0sImE0IjpbMTI1MTgzNywxMjU0NjQyXSwiYTUiOlsxMjYxODg5LDEyNjE4ODldLCJhNiI6WzM5MDE1NzYsMzkzNjQ0NV0sImE3IjpbMzkxMjEwNywzOTEyMzI2XX0sImNyIjozNzMyNzkyLCJnIjo0MTE5MDg3fQ.1hpy3fh
 
 # Night shift handover
 
@@ -32,7 +32,7 @@ It says BRAVO sends PRB as a 0-1 ratio. In the data BRAVO sends a percentage (ma
 If 1 and 4 workers are similar, the single CSV reader and parser is the bottleneck, not the workers.
 
 ## What happened last night
-- 23 unplanned and 6 planned incidents over the 48 hours.
+- 21 unplanned and 6 planned incidents after the change request (23 unplanned before).
 - Sleeping-cell suspects on day 2: MH8043-1, MH7034-1, MH6334-2, MH9887-2, MH4948-1.
 - Check MH8043-1 first: it was the busiest of the five on day 1.
 
