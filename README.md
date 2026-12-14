@@ -26,7 +26,7 @@ It says BRAVO sends PRB as a 0-1 ratio. In the data BRAVO sends a percentage (ma
 ## Speed (rows per second)
 | Workers | Rows/s |
 |---|---|
-| 1 | fill in |
-| 4 | fill in |
+| 1 | 133189 |
+| 4 | 132878 |
 
 If 1 and 4 workers are similar, the single CSV reader and parser is the bottleneck, not the workers.
