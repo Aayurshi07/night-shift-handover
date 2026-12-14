@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Night shift handover</title>
+<style>body{font:14px system-ui;margin:20px;background:#0e131a;color:#e6e9ef}
+table{border-collapse:collapse}td,th{border:1px solid #333;padding:3px 8px;text-align:left}
+.box{max-height:320px;overflow:auto}canvas{width:100%;image-rendering:pixelated}</style>
+<h1>Night shift handover</h1><pre id="sum"></pre>
+<h2>Sleeping-cell suspects</h2><div class="box" id="sleep"></div>
+<h2>Incidents</h2><div class="box" id="inc"></div>
+<h2>All cells over 48 hours</h2>
+<p>Green up, red down, yellow sleeping, grey missing. White line = day 2. Hover for details.</p>
+<p id="tip">&nbsp;</p><canvas id="map" width="576"></canvas>
+<script>
+const table = (rows) => !rows.length ? "None" : "<table><tr>" +
+  Object.keys(rows[0]).map(k => `<th>${k}</th>`).join("") + "</tr>" +
+  rows.map(r => "<tr>" + Object.values(r).map(v => `<td>${v ?? ""}</td>`).join("") + "</tr>").join("") + "</table>";
+fetch("report.json", {cache: "no-store"}).then(r => r.json()).then(d => {
+  sum.textContent = JSON.stringify(d.summary, null, 2);
+  sleep.innerHTML = table(d.sleeping);
+  inc.innerHTML = table(d.incidents);
+  const ids = Object.keys(d.grid), ctx = map.getContext("2d");
+  map.height = ids.length * 2;
+  ids.forEach((id, y) => [...d.grid[id]].forEach((s, x) => {
+    ctx.fillStyle = ["#555", "#2f7d4f", "#ff4d4d", "#ffd23f"][s];
+    ctx.fillRect(x, y * 2, 1, 2);
+  }));
+  ctx.fillStyle = "#fff"; ctx.fillRect(288, 0, 1, map.height);
+  map.onmousemove = e => {
+    const box = map.getBoundingClientRect();
+    const x = Math.floor((e.clientX - box.left) / box.width * 576);
+    const id = ids[Math.floor((e.clientY - box.top) / box.height * ids.length)];
+    if (id) tip.textContent = `${id}  day ${x < 288 ? 1 : 2}  ${new Date(x * 300000).toISOString().slice(11, 16)} UTC`;
+  };
+});
+</script>
