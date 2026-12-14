@@ -1,42 +1,134 @@
-<!doctype html><meta charset="utf-8"><title>Night shift handover</title>
-<style>body{font:14px system-ui;margin:20px;background:#0e131a;color:#e6e9ef}
-table{border-collapse:collapse}td,th{border:1px solid #333;padding:3px 8px;text-align:left}
-.box{max-height:320px;overflow:auto}canvas{width:100%;image-rendering:pixelated}</style>
-<h1>Night shift handover</h1><pre id="sum"></pre>
-<h2>Sleeping-cell suspects</h2><div class="box" id="sleep"></div>
-<h2>Evidence</h2><p>Grey = day 1, red = day 2 traffic.</p><div id="graphs"></div>
-<h2>Incidents</h2><div class="box" id="inc"></div>
-<h2>All cells over 48 hours</h2>
-<p>Green up, red down, yellow sleeping, grey missing. White line = day 2. Hover for details.</p>
-<p id="tip">&nbsp;</p><canvas id="map" width="576"></canvas>
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift handover</title>
+<style>
+:root{--bg:#0b1017;--card:#131b26;--line:#243143;--text:#e8edf4;--dim:#8d9bb0;--red:#ff5d5d;--amber:#ffc53d;--green:#2f8f63;--blue:#5ab0ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui}
+main{max-width:1200px;margin:auto;padding:24px}
+h1{margin:0;font-size:28px}h2{margin:32px 0 12px;font-size:18px}small,.dim{color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.kpi b{display:block;font-size:28px}
+.note{border-left:4px solid var(--amber);margin:20px 0}
+.note li{margin:4px 0}
+.suspects{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(460px,1fr))}
+.tag{float:right;border-radius:99px;padding:2px 10px;font-size:12px;background:#3a2f12;color:var(--amber)}
+svg{width:100%;height:110px;margin-top:8px}
+button{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:99px;padding:6px 14px;margin:0 6px 10px 0;cursor:pointer}
+button.on{background:var(--blue);color:#06101c;border-color:var(--blue)}
+.scroll{max-height:380px;overflow:auto;padding:0}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--card);color:var(--dim)}
+.bar{display:inline-block;height:8px;border-radius:4px;background:var(--red);margin-right:8px}
+.planned .bar{background:var(--blue)}
+canvas{width:100%;image-rendering:pixelated;border-radius:6px}
+i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 14px}
+#tip{height:22px;color:var(--amber)}
+</style>
+<main>
+<h1>Night shift handover</h1>
+<small>480 cells, 7 to 9 December 2026. Times in IST.</small>
+<div class="card note"><b>Start here</b><ul id="note"></ul></div>
+<div class="grid" id="kpis"></div>
+<h2>Sleeping cells: on, but carrying nothing</h2>
+<small>Grey is day 1, red is day 2, by time of day.</small>
+<div class="suspects" id="suspects"></div>
+<h2>Incidents</h2>
+<div id="filters"></div>
+<div class="card scroll"><table id="inc"></table></div>
+<h2>Network map over 48 hours</h2>
+<div id="views"></div>
+<div class="card">
+<div class="dim"><i style="background:var(--green);margin-left:0"></i>Up<i style="background:var(--red)"></i>Down<i style="background:var(--amber)"></i>Sleeping<i style="background:#56606e"></i>Missing row</div>
+<div id="tip">Hover over the map</div>
+<canvas id="map" width="576"></canvas>
+</div>
+</main>
 <script>
-const table = (rows) => !rows.length ? "None" : "<table><tr>" +
-  Object.keys(rows[0]).map(k => `<th>${k}</th>`).join("") + "</tr>" +
-  rows.map(r => "<tr>" + Object.values(r).map(v => `<td>${v ?? ""}</td>`).join("") + "</tr>").join("") + "</table>";
+const $ = id => document.getElementById(id);
+const ist = s => new Date(s.replace(" ", "T")).toLocaleString("en-GB",
+  {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
+
+// one row of pill buttons; calls draw(value) for the chosen one
+function pills(box, options, draw) {
+  options.forEach(([label, value], n) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = () => {
+      [...box.children].forEach(c => c.classList.remove("on"));
+      b.classList.add("on");
+      draw(value);
+    };
+    box.appendChild(b);
+    if (n === 0) b.click();
+  });
+}
+
 fetch("report.json", {cache: "no-store"}).then(r => r.json()).then(d => {
-  sum.style.whiteSpace = "normal"; sum.innerHTML = Object.entries(d.summary).filter(([k, v]) => v !== null).map(([k, v]) => `<span style="display:inline-block;border:1px solid #345;border-radius:8px;padding:8px 14px;margin:4px"><b style="font-size:22px">${v}</b><br>${k.replaceAll("_", " ")}</span>`).join("");
-  sleep.innerHTML = table(d.sleeping);
-  graphs.innerHTML = Object.entries(d.evidence).map(([id, days]) => {
+  const s = d.summary;
+  const cells = [...new Set(d.sleeping.map(x => x.cell))];
+  const unplanned = d.incidents.filter(x => !x.planned);
+  const longest = [...unplanned].sort((a, b) => b.minutes - a.minutes)[0];
+
+  const notes = [];
+  if (cells.length) notes.push(`Check <b>${cells[0]}</b> first: silent on day 2 and the busiest suspect on day 1.`);
+  if (longest) notes.push(`Longest unplanned outage: <b>${longest.site}</b>, ${longest.minutes} minutes from ${ist(longest.start)}.`);
+  notes.push(`${unplanned.length} unplanned and ${d.incidents.length - unplanned.length} planned incidents.`);
+  $("note").innerHTML = notes.map(n => `<li>${n}</li>`).join("");
+
+  $("kpis").innerHTML = [
+    ["Traffic carried", `${(s.total_gb / 1000).toFixed(2)} TB`],
+    ["Unplanned incidents", s.incidents_unplanned],
+    ["Sleeping suspects", s.sleeping_suspects],
+    ["Mean PRB", `${s.avg_prb.toFixed(2)}%`],
+    ["Clean readings", s.unique_readings.toLocaleString("en-IN")]
+  ].map(([k, v]) => `<div class="card kpi"><span class="dim">${k}</span><b>${v}</b></div>`).join("");
+
+  $("suspects").innerHTML = cells.map(id => {
+    const spans = d.sleeping.filter(x => x.cell === id);
+    const minutes = spans.reduce((t, x) => t + x.minutes, 0);
+    const days = d.evidence[id];
     const top = Math.max(...days.flat()) || 1;
-    const line = (vals, colour) => `<polyline fill="none" stroke="${colour}" points="${vals
-      .map((v, i) => v === null ? "" : `${i},${80 - v / top * 75}`).join(" ")}"/>`;
-    return `<h3>${id}</h3><svg viewBox="0 0 288 80" width="100%" height="120" preserveAspectRatio="none">
-      ${line(days[0], "#999")}${line(days[1], "#ff4d4d")}</svg>`;
+    const line = (vals, colour) => `<polyline fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke="${colour}" points="${
+      vals.map((v, i) => v === null ? "" : `${i},${78 - v / top * 74}`).join(" ")}"/>`;
+    return `<div class="card"><span class="tag">${minutes} min silent</span><b>${id}</b><br>
+      <small>${spans.map(x => `${ist(x.start)} to ${ist(x.end)}`).join("<br>")}</small>
+      <svg viewBox="0 0 288 80" preserveAspectRatio="none">${line(days[0], "#6c7a90")}${line(days[1], "#ff5d5d")}</svg></div>`;
   }).join("");
-  inc.innerHTML = table(d.incidents);
-  const ids = Object.keys(d.grid), ctx = map.getContext("2d");
-  map.height = ids.length * 2;
-  ids.forEach((id, y) => [...d.grid[id]].forEach((s, x) => {
-    ctx.fillStyle = ["#555", "#2f7d4f", "#ff4d4d", "#ffd23f"][s];
-    ctx.fillRect(x, y * 2, 1, 2);
-  }));
-  ctx.fillStyle = "#fff"; ctx.fillRect(288, 0, 1, map.height);
+
+  pills($("filters"), [["All", null], ["Unplanned", false], ["Planned", true]], planned => {
+    const rows = d.incidents.filter(x => planned === null || x.planned === planned);
+    $("inc").innerHTML = "<tr><th>Site</th><th>Cells</th><th>Start</th><th>Duration</th><th>Type</th></tr>" +
+      rows.map(x => `<tr class="${x.planned ? "planned" : ""}"><td><b>${x.site}</b></td><td>${x.cells.join(", ")}</td>
+      <td>${ist(x.start)}</td><td><span class="bar" style="width:${x.minutes}px"></span>${x.minutes} min</td>
+      <td>${x.planned ? x.ticket : "Unplanned"}</td></tr>`).join("");
+  });
+
+  const map = $("map"), ctx = map.getContext("2d");
+  const all = Object.keys(d.grid);
+  const problems = all.filter(id => /22|3/.test(d.grid[id]));
+  let ids = all, h = 2;
+  pills($("views"), [["Problem cells only", true], ["All cells", false]], only => {
+    ids = only ? problems : all;
+    h = only ? 8 : 2;
+    map.height = ids.length * h;
+    ids.forEach((id, y) => [...d.grid[id]].forEach((code, x) => {
+      ctx.fillStyle = ["#56606e", "#2f8f63", "#ff5d5d", "#ffc53d"][code];
+      ctx.fillRect(x, y * h, 1, only ? h - 1 : h);
+    }));
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(288, 0, 1, map.height);
+  });
   map.onmousemove = e => {
     const box = map.getBoundingClientRect();
     const x = Math.floor((e.clientX - box.left) / box.width * 576);
     const id = ids[Math.floor((e.clientY - box.top) / box.height * ids.length)];
-    if (id) tip.textContent = `${id}  day ${x < 288 ? 1 : 2}  ${new Date(x * 300000).toISOString().slice(11, 16)} UTC`;
+    if (!id) return;
+    const when = new Date(Date.UTC(2026, 11, 7) + x * 300000).toISOString().slice(0, 16).replace("T", " ") + "Z";
+    $("tip").textContent = `${id}  |  ${ist(when)}  |  ${["missing row", "up", "down", "sleeping"][d.grid[id][x]]}`;
   };
 });
 </script>
-
