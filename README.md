@@ -41,3 +41,7 @@ If 1 and 4 workers are similar, the single CSV reader and parser is the bottlene
     python pipeline.py --late kpi_late.csv    # applies late rows without re-reading the feed
 - Incidents now need 3 down intervals in a row (MIN_DOWN). Unplanned went from 23 to 21 after both changes.
 - The first version did not save state, so the full feed was read once more to create it.
+
+## Next improvements
+- Parse rows inside the workers to improve speed.
+- Detect partial traffic drops, not only zero traffic.
