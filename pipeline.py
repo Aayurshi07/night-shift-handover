@@ -173,6 +173,9 @@ def main():
         grid[s["cell"]][a:b] = "3" * (b - a)
     report = {"summary": summary, "incidents": inc, "sleeping": sus,
               "grid": {k: "".join(v) for k, v in grid.items()}}
+    report["evidence"] = {   # MB per 5 min, day 1 and day 2
+        s["cell"]: [[None if v is None else v / 1e6 for v in cells[s["cell"]]["vol"][a:a + DAY]]
+                    for a in (0, DAY)] for s in sus}
     if REF:
         report["handover_ref"] = REF
     with open("report.json", "w") as f:
